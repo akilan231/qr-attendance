@@ -5,7 +5,7 @@ import uuid
 import socket
 import sqlite3
 import base64
-from datetime import datetime
+from datetime import datetime, timedelta
 from flask import Flask, render_template, request, jsonify, Response
 import qrcode
 
@@ -157,7 +157,7 @@ def attend():
         conn.close()
         return render_template("scan.html", error="Proxy Alert: Attendance already marked for this Roll Number or Device!")
 
-    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    timestamp = (datetime.utcnow() + timedelta(hours=5, minutes=30)).strftime("%Y-%m-%d %H:%M:%S")
     cursor.execute(
         "INSERT INTO attendance (session_id, subject, roll_no, student_name, ip_address, photo, location, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         (session_data["session_id"], session_data["subject"], roll_no, student_name, client_ip, photo_data, location, timestamp)
