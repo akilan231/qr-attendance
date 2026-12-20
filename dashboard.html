@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Smart QR Attendance Dashboard</title>
+    <style>
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background: #f1f5f9; margin: 0; padding: 20px; color: #1e293b; }
+        .header { background: linear-gradient(135deg, #1e293b, #334155); color: white; padding: 18px 25px; border-radius: 12px; display: flex; justify-content: space-between; align-items: center; max-width: 1200px; margin: 0 auto 20px auto; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        .header h2 { margin: 0; font-size: 22px; }
+        .badge { background: #10b981; padding: 6px 14px; border-radius: 20px; font-size: 13px; font-weight: bold; }
+        .badge.inactive { background: #64748b; }
+        .container { max-width: 1200px; margin: auto; display: flex; gap: 20px; flex-wrap: wrap; }
+        .card { background: white; padding: 22px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.06); flex: 1; min-width: 340px; }
+        .controls { display: flex; gap: 8px; margin-bottom: 15px; }
+        input[type="text"], select { flex: 1; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; outline: none; }
+        button { padding: 10px 16px; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; transition: 0.2s; }
+        .btn-start { background: #10b981; color: white; }
+        .btn-stop { background: #ef4444; color: white; }
+        .btn-csv { background: #2563eb; color: white; text-decoration: none; padding: 9px 14px; border-radius: 8px; font-size: 14px; font-weight: 600; }
+        .btn-del { background: #fee2e2; color: #dc2626; padding: 4px 8px; border-radius: 5px; font-size: 12px; }
+        .qr-box { text-align: center; padding: 15px; background: #f8fafc; border-radius: 12px; border: 2px dashed #cbd5e1; margin-top: 10px; }
+        .progress-wrap { width: 80%; height: 10px; background: #e2e8f0; border-radius: 10px; margin: 12px auto; overflow: hidden; }
+        .progress-bar { height: 100%; width: 100%; background: #10b981; transition: width 0.5s linear, background 0.3s; }
+        .stats-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 10px; }
+        .count-box { background: #eff6ff; color: #1d4ed8; padding: 8px 14px; border-radius: 8px; font-weight: bold; font-size: 15px; }
+        .filter-bar { display: flex; gap: 10px; margin-bottom: 12px; }
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        th, td { border-bottom: 1px solid #e2e8f0; padding: 8px; text-align: left; vertical-align: middle; }
+        th { background: #f8fafc; color: #475569; font-weight: 600; }
+        .avatar { width: 42px; height: 42px; border-radius: 50%; object-fit: cover; border: 2px solid #10b981; }
+        .map-link { color: #2563eb; text-decoration: none; font-weight: 600; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h2> Dynamic QR Student Attendance System</h2>
+        <span id="statusBadge" class="badge inactive">Session Inactive</span>
+    </div>
+
+    <div class="container">
+        <div class="card" style="max-width: 420px;">
+            <h3 style="margin-top:0;">1. Class Session Control</h3>
+            <div class="controls">
+                <input type="text" id="subjectInput" placeholder="Enter Subject (e.g., Python Lab)">
+                <button class="btn-start" onclick="startSession()">Start</button>
+                <button class="btn-stop" onclick="stopSession()">Stop</button>
+            </div>
+
+            <div class="qr-box" id="qrSection" style="display:none;">
+                <h3 id="activeSubject" style="margin: 5px 0; color: #0f172a;"></h3>
+                <img id="qrImage" src="" alt="QR Code" width="230" height="230">
+                <div class="progress-wrap">
+                    <div class="progress-bar" id="progressBar"></div>
+                </div>
+                <p style="margin: 5px 0; font-weight: bold; color: #ea580c;">Auto-refresh in <span id="countdown">100</span>s</p>
+                <small id="scanUrlText" style="color:#64748b; word-break: break-all;"></small>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="stats-row">
+                <div class="count-box">Present Students: <span id="count">0</span></div>
+                <a href="/export_csv" class="btn-csv">⬇ Export Full CSV</a>
+            </div>
+
+            <div class="filter-bar">
+                <input type="text" id="searchInput" onkeyup="filterTable()" placeholder=" Search Roll No or Name...">
+                <select id="sessionFilter" onchange="refreshDashboard()">
+                    <option value="">Current Session</option>
+                    <option value="ALL">All Sessions History</option>
+                </select>
+            </div>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Selfie</th>
+                        <th>Roll No</th>
+                        <th>Name</th>
+                        <th>Subject</th>
+                        <th>Location</th>
+                        <th>Time</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody id="recordsBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        let lastCount = 0;
+
+        function playBeep() {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                osc.type = "sine";
+                osc.frequency.setValueAtTime(880, ctx.currentTime);
+                osc.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.15);
+            } catch (e) {}
+        }
+
+        function startSession() {
+            const subject = document.getElementById("subjectInput").value;
+            document.getElementById("sessionFilter").value = "";
+            lastCount = 0;
+            fetch("/start_session", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ subject: subject })
+            }).then(() => refreshDashboard());
+        }
+
+        function stopSession() {
+            fetch("/stop_session", { method: "POST" }).then(() => {
+                document.getElementById("qrSection").style.display = "none";
+                const badge = document.getElementById("statusBadge");
+                badge.innerText = "Session Inactive";
+                badge.classList.add("inactive");
+            });
+        }
+
+        function deleteRecord(id) {
+            if (confirm("Remove this attendance entry?")) {
+                fetch("/delete_record/" + id, { method: "DELETE" }).then(() => refreshDashboard());
+            }
+        }
+
+        function filterTable() {
+            const q = document.getElementById("searchInput").value.toLowerCase();
+            const rows = document.querySelectorAll("#recordsBody tr");
+            rows.forEach(row => {
+                row.style.display = row.innerText.toLowerCase().includes(q) ? "" : "none";
+            });
+        }
+
+        function refreshDashboard() {
+            fetch("/get_qr").then(res => res.json()).then(data => {
+                const badge = document.getElementById("statusBadge");
+                if (data.active) {
+                    badge.innerText = "● Live Session Active";
+                    badge.classList.remove("inactive");
+                    document.getElementById("qrSection").style.display = "block";
+                    document.getElementById("activeSubject").innerText = data.subject;
+                    document.getElementById("qrImage").src = "data:image/png;base64," + data.qr_image;
+                    document.getElementById("countdown").innerText = data.remaining;
+                    document.getElementById("scanUrlText").innerText = data.scan_url;
+
+                    const bar = document.getElementById("progressBar");
+                    const pct = (data.remaining / 100) * 100;
+                    bar.style.width = pct + "%";
+                    bar.style.background = data.remaining <= 15 ? "#ef4444" : "#10b981";
+                }
+            });
+
+            const selectedSession = document.getElementById("sessionFilter").value;
+            fetch("/get_records?session_id=" + selectedSession).then(res => res.json()).then(data => {
+                const rows = data.records;
+                if (rows.length > lastCount && lastCount !== 0) {
+                    playBeep();
+                }
+                lastCount = rows.length;
+                document.getElementById("count").innerText = rows.length;
+
+                const tbody = document.getElementById("recordsBody");
+                tbody.innerHTML = "";
+                rows.forEach(r => {
+                    const loc = r[7] && r[7].includes(",")
+                        ? `<a class="map-link" href="https://maps.google.com/?q=${r[7]}" target="_blank"> View Map</a>`
+                        : (r[7] || "N/A");
+                    tbody.innerHTML += `<tr>
+                        <td><img src="${r[6]}" class="avatar" alt="Selfie"></td>
+                        <td><strong>${r[1]}</strong></td>
+                        <td>${r[2]}</td>
+                        <td>${r[5]}</td>
+                        <td>${loc}</td>
+                        <td>${r[4].split(" ")[1]}</td>
+                        <td><button class="btn-del" onclick="deleteRecord(${r[0]})">Remove</button></td>
+                    </tr>`;
+                });
+                filterTable();
+
+                const select = document.getElementById("sessionFilter");
+                const currentVal = select.value;
+                select.innerHTML = `<option value="">Current Session</option><option value="ALL">All Sessions History</option>`;
+                data.sessions.forEach(s => {
+                    select.innerHTML += `<option value="${s[0]}">${s[1]} (${s[0]})</option>`;
+                });
+                select.value = currentVal;
+            });
+        }
+
+        setInterval(refreshDashboard, 1000);
+    </script>
+</body>
+</html>
+

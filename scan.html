@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mark Attendance</title>
+    <style>
+        body { font-family: 'Segoe UI', Arial, sans-serif; background: #eef2f5; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 15px; }
+        .box { background: white; padding: 22px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); width: 100%; max-width: 380px; text-align: center; }
+        input[type="text"] { width: 92%; padding: 11px; margin: 8px 0; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 15px; }
+        button, .cam-label { display: block; width: 98%; padding: 12px; margin: 10px auto; background: #10b981; color: white; border: none; border-radius: 8px; font-size: 15px; font-weight: bold; cursor: pointer; box-sizing: border-box; }
+        button:disabled { background: #94a3b8; cursor: not-allowed; }
+        .cam-label { background: #2563eb; }
+        .error { color: #b91c1c; background: #fee2e2; padding: 12px; border-radius: 8px; font-weight: bold; }
+        .success { color: #15803d; background: #dcfce7; padding: 12px; border-radius: 8px; font-weight: bold; }
+        img.preview { width: 160px; height: 160px; object-fit: cover; border-radius: 50%; border: 3px solid #10b981; margin: 10px auto; display: none; }
+    </style>
+</head>
+<body>
+    <div class="box">
+        <h2 style="margin-top:0;">Student Attendance</h2>
+
+        <div id="localLockAlert" class="error" style="display:none;">
+            Proxy Alert: This browser has already submitted attendance for this class session!
+        </div>
+
+        {% if error %}
+            <div class="error">{{ error }}</div>
+        {% elif success %}
+            <div class="success">{{ success }}</div>
+            <script>
+                localStorage.setItem("attended_session_{{ lock_session }}", "true");
+            </script>
+        {% else %}
+            <div id="formContainer">
+                <p style="margin:5px 0;"><strong>Class:</strong> {{ subject }}</p>
+
+                <img id="photoPreview" class="preview" alt="Selfie Preview">
+
+                <input type="file" id="cameraInput" accept="image/*" capture="user" style="display:none;" onchange="handlePhoto(event)">
+                <label for="cameraInput" class="cam-label" id="camBtn"> Take Live Selfie</label>
+
+                <form method="POST" action="/attend" id="attendForm">
+                    <input type="hidden" name="token" value="{{ token }}">
+                    <input type="hidden" name="photo_data" id="photoData">
+                    <input type="hidden" name="location" id="locationData" value="Not Available">
+                    <input type="text" name="roll_no" placeholder="Enter Roll Number (e.g., 21CS045)" required>
+                    <input type="text" name="student_name" placeholder="Enter Full Name" required>
+                    <button type="submit" id="submitBtn" disabled>Submit Attendance</button>
+                </form>
+            </div>
+
+            <script>
+                const sessionKey = "attended_session_{{ session_id }}";
+                if (localStorage.getItem(sessionKey) === "true") {
+                    document.getElementById("formContainer").style.display = "none";
+                    document.getElementById("localLockAlert").style.display = "block";
+                }
+
+                if (navigator.geolocation) {
+                    navigator.geolocation.getCurrentPosition(
+                        pos => {
+                            document.getElementById("locationData").value =
+                                pos.coords.latitude.toFixed(5) + "," + pos.coords.longitude.toFixed(5);
+                        },
+                        () => {
+                            document.getElementById("locationData").value = "Location Blocked (Needs HTTPS)";
+                        }
+                    );
+                }
+
+                function handlePhoto(event) {
+                    const file = event.target.files[0];
+                    if (!file) return;
+
+                    const reader = new FileReader();
+                    reader.onload = function(e) {
+                        const img = new Image();
+                        img.onload = function() {
+                            const canvas = document.createElement("canvas");
+                            canvas.width = 200;
+                            canvas.height = 200;
+                            const ctx = canvas.getContext("2d");
+                            ctx.drawImage(img, 0, 0, 200, 200);
+                            const compressed = canvas.toDataURL("image/jpeg", 0.6);
+
+                            document.getElementById("photoData").value = compressed;
+                            const preview = document.getElementById("photoPreview");
+                            preview.src = compressed;
+                            preview.style.display = "block";
+                            document.getElementById("camBtn").innerText = " Retake Selfie";
+                            document.getElementById("submitBtn").disabled = false;
+                        };
+                        img.src = e.target.result;
+                    };
+                    reader.readAsDataURL(file);
+                }
+            </script>
+        {% endif %}
+    </div>
+</body>
+</html>
+
